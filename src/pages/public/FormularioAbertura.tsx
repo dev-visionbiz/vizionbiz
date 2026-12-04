@@ -103,7 +103,6 @@ export default function FormularioAbertura() {
 
   const set = (key: string, value: string) => {
     setValores((v) => ({ ...v, [key]: value }))
-    setSalvoParcialEm(null)
   }
 
   async function persistirDados() {
