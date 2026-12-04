@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { processoAberturaRepo, processoAlteracaoRepo } from '@/data/repositories/localStorage'
-import { LocalClientRepository } from '@/data/repositories/localStorage'
-import { LocalPessoaRepository, LocalEmpresaPessoaRepository } from '@/data/repositories/localStorage'
-import { LocalClienteEnderecoRepository } from '@/data/repositories/localStorage'
-import { LocalTenantRepository } from '@/data/repositories/localStorage'
+import { processoAberturaRepo, processoAlteracaoRepo } from '@/data/repositories/guiasProvider'
+import { clientRepo, pessoaRepo, empresaPessoaRepo as empPessoaRepo, clienteEnderecoRepo as enderecoRepo } from '@/data/repositories/clientesProvider'
+import { tenantRepo } from '@/data/repositories/coreProvider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -22,12 +20,6 @@ import {
   type SecaoFormulario,
 } from '@/lib/formularioAbertura'
 import { v4 as uuidv4 } from 'uuid'
-
-const clientRepo = new LocalClientRepository()
-const pessoaRepo = new LocalPessoaRepository()
-const empPessoaRepo = new LocalEmpresaPessoaRepository()
-const enderecoRepo = new LocalClienteEnderecoRepository()
-const tenantRepo = new LocalTenantRepository()
 
 type Estado = 'carregando' | 'nao_encontrado' | 'ja_transmitido' | 'formulario' | 'sucesso'
 type TipoProcesso = 'abertura' | 'alteracao'
