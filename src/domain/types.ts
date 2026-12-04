@@ -200,6 +200,7 @@ export interface ClienteEndereco {
   cidade: string
   estado: string
   principal: boolean
+  codigo_imobiliario?: string
 }
 
 export interface ClienteContato {

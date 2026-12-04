@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import { CheckCircle2, Loader2, Save, Send } from 'lucide-react'
+import { CheckCircle2, Info, Loader2, Send } from 'lucide-react'
 import type {
   Client, Pessoa, ClienteEndereco, Tenant,
 } from '@/domain/types'
@@ -36,9 +36,7 @@ export default function FormularioAbertura() {
   const [endereco, setEndereco] = useState<ClienteEndereco | null>(null)
   const [tenant, setTenant] = useState<Tenant | null>(null)
   const [valores, setValores] = useState<Record<string, string>>({})
-  const [salvandoParcial, setSalvandoParcial] = useState(false)
-  const [transmitindo, setTransmitindo] = useState(false)
-  const [salvoParcialEm, setSalvoParcialEm] = useState<string | null>(null)
+  const [salvando, setSalvando] = useState(false)
 
   useEffect(() => {
     if (!token) { setEstado('nao_encontrado'); return }
@@ -155,51 +153,28 @@ export default function FormularioAbertura() {
     return { novaSocio, novoEndereco }
   }
 
-  async function marcarStatus(status: 'enviado' | 'preenchido', extra?: Record<string, unknown>) {
-    const delta = {
-      formulario_status: status,
-      atualizado_em: new Date().toISOString(),
-      ...(status === 'preenchido' ? { formulario_preenchido_em: new Date().toISOString() } : {}),
-      ...extra,
-    }
-    if (tipoProcesso === 'abertura') {
-      await processoAberturaRepo.update(processoId, delta)
-    } else {
-      await processoAlteracaoRepo.update(processoId, delta)
-    }
-  }
-
   const handleSalvar = async () => {
     if (!processoId || !client) return
-    setSalvandoParcial(true)
+    setSalvando(true)
     try {
       const { novaSocio, novoEndereco } = await persistirDados()
       if (novaSocio) setSocio(novaSocio)
       if (novoEndereco) setEndereco(novoEndereco)
-      await marcarStatus('enviado')
-      setSalvoParcialEm(
-        new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-      )
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setSalvandoParcial(false)
-    }
-  }
-
-  const handleTransmitir = async () => {
-    if (!processoId || !client) return
-    setTransmitindo(true)
-    try {
-      const { novaSocio, novoEndereco } = await persistirDados()
-      if (novaSocio) setSocio(novaSocio)
-      if (novoEndereco) setEndereco(novoEndereco)
-      await marcarStatus('preenchido')
+      const delta = {
+        formulario_status: 'enviado' as const,
+        formulario_preenchido_em: new Date().toISOString(),
+        atualizado_em: new Date().toISOString(),
+      }
+      if (tipoProcesso === 'abertura') {
+        await processoAberturaRepo.update(processoId, delta)
+      } else {
+        await processoAlteracaoRepo.update(processoId, delta)
+      }
       setEstado('sucesso')
     } catch (err) {
       console.error(err)
     } finally {
-      setTransmitindo(false)
+      setSalvando(false)
     }
   }
 
@@ -229,9 +204,9 @@ export default function FormularioAbertura() {
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="text-center space-y-3">
           <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto" />
-          <p className="text-lg font-semibold">Formulário já transmitido</p>
+          <p className="text-lg font-semibold">Dados confirmados pelo escritório</p>
           <p className="text-sm text-muted-foreground">
-            Suas informações já foram enviadas ao escritório. Obrigado!
+            O escritório já conferiu e confirmou suas informações.
           </p>
           <p className="text-xs text-muted-foreground">
             Se precisar fazer alguma correção, entre em contato diretamente com o escritório.
@@ -242,22 +217,22 @@ export default function FormularioAbertura() {
   }
 
   if (estado === 'sucesso') {
-    const titulo = tipoProcesso === 'abertura' ? 'Informações transmitidas!' : 'Atualização enviada!'
-    const mensagem = tipoProcesso === 'abertura'
-      ? 'dará continuidade ao processo de abertura'
-      : 'irá processar a atualização do seu cadastro'
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="text-center space-y-4 max-w-sm">
           <CheckCircle2 className="h-14 w-14 text-green-500 mx-auto" />
-          <h1 className="text-xl font-bold">{titulo}</h1>
+          <h1 className="text-xl font-bold">Dados salvos!</h1>
           <p className="text-sm text-muted-foreground">
-            {tenant ? (
-              <>O escritório <strong>{tenant.nome}</strong> recebeu seus dados e {mensagem}.</>
-            ) : (
-              `Seus dados foram recebidos. O escritório ${mensagem}.`
-            )}
+            {tenant
+              ? <>Suas informações foram enviadas ao escritório <strong>{tenant.nome}</strong>.</>
+              : 'Suas informações foram salvas com sucesso.'}
           </p>
+          <p className="text-xs text-muted-foreground">
+            Você pode voltar a este link a qualquer momento para revisar ou complementar os dados.
+          </p>
+          <Button variant="outline" size="sm" onClick={() => setEstado('formulario')}>
+            Editar novamente
+          </Button>
         </div>
       </div>
     )
@@ -273,7 +248,6 @@ export default function FormularioAbertura() {
   const secoes = (['empresa', 'socio', 'endereco'] as SecaoFormulario[]).filter(
     (s) => porSecao[s].length > 0
   )
-  const ocupado = salvandoParcial || transmitindo
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -358,36 +332,43 @@ export default function FormularioAbertura() {
                       className={jaPreenchido ? 'bg-green-50/50' : ''}
                     />
                   )}
+
+                  {campo.dica && (
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      {campo.dica}
+                    </p>
+                  )}
+
+                  {campo.key === 'endereco.codigo_imobiliario' && (
+                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 space-y-1.5 mt-1">
+                      <div className="flex items-center gap-1.5 text-blue-800 font-medium text-xs">
+                        <Info className="h-3.5 w-3.5 shrink-0" />
+                        Como obter a 2ª via do carnê do IPTU
+                      </div>
+                      <ul className="text-xs text-blue-700 space-y-1 pl-5 list-disc">
+                        <li>Acesse o site da Prefeitura da sua cidade e procure pelo portal de serviços imobiliários ou IPTU online.</li>
+                        <li>Em muitas cidades basta informar o CPF/CNPJ do proprietário ou o endereço do imóvel para emitir a 2ª via.</li>
+                        <li>Se não encontrar online, dirija-se pessoalmente ao setor de tributos da Prefeitura levando um documento de identidade e comprovante do imóvel.</li>
+                        <li>O código imobiliário também pode constar em escrituras, contratos de locação ou declarações do IPTU anteriores.</li>
+                      </ul>
+                    </div>
+                  )}
                 </div>
               )
             })}
           </div>
         ))}
 
-        {/* Botões */}
+        {/* Botão */}
         <div className="pb-8 space-y-3">
-          {salvoParcialEm && (
-            <p className="text-xs text-center text-green-600 font-medium">
-              Rascunho salvo às {salvoParcialEm} — você pode continuar editando ou transmitir quando estiver pronto.
-            </p>
-          )}
-          <div className="flex gap-3">
-            <Button variant="outline" className="flex-1" size="lg" onClick={handleSalvar} disabled={ocupado}>
-              {salvandoParcial
-                ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Salvando...</>
-                : <><Save className="h-4 w-4 mr-2" /> Salvar</>
-              }
-            </Button>
-            <Button className="flex-1" size="lg" onClick={handleTransmitir} disabled={ocupado}>
-              {transmitindo
-                ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Enviando...</>
-                : <><Send className="h-4 w-4 mr-2" /> Transmitir</>
-              }
-            </Button>
-          </div>
+          <Button className="w-full" size="lg" onClick={handleSalvar} disabled={salvando}>
+            {salvando
+              ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Salvando...</>
+              : <><Send className="h-4 w-4 mr-2" /> Salvar e enviar ao escritório</>
+            }
+          </Button>
           <p className="text-xs text-center text-muted-foreground">
-            <strong>Salvar</strong> guarda o rascunho — você pode voltar depois para completar.
-            <strong> Transmitir</strong> envia definitivamente ao escritório.
+            Você pode voltar a este link a qualquer momento para revisar ou complementar os dados.
           </p>
         </div>
       </div>

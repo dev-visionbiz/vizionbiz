@@ -12,6 +12,7 @@ export interface CampoConfig {
   secao: SecaoFormulario
   obrigatorio?: boolean
   opcoes?: { value: string; label: string }[]
+  dica?: string
 }
 
 const UF_OPCOES = [
@@ -44,13 +45,15 @@ export const CAMPOS_CONFIG: CampoConfig[] = [
   { key: 'socio.email',            label: 'E-mail',                tipo: 'email',  secao: 'socio' },
   { key: 'socio.telefone',         label: 'Telefone',              tipo: 'tel',    secao: 'socio' },
   // Endereço fiscal
-  { key: 'endereco.cep',           label: 'CEP',                   tipo: 'cep',    secao: 'endereco' },
-  { key: 'endereco.logradouro',    label: 'Logradouro',            tipo: 'text',   secao: 'endereco' },
-  { key: 'endereco.numero',        label: 'Número',                tipo: 'text',   secao: 'endereco' },
-  { key: 'endereco.complemento',   label: 'Complemento',           tipo: 'text',   secao: 'endereco' },
-  { key: 'endereco.bairro',        label: 'Bairro',                tipo: 'text',   secao: 'endereco' },
-  { key: 'endereco.cidade',        label: 'Cidade',                tipo: 'text',   secao: 'endereco' },
-  { key: 'endereco.estado',        label: 'UF',                    tipo: 'select', secao: 'endereco', opcoes: UF_OPCOES },
+  { key: 'endereco.cep',                 label: 'CEP',                            tipo: 'cep',    secao: 'endereco' },
+  { key: 'endereco.logradouro',          label: 'Logradouro',                     tipo: 'text',   secao: 'endereco' },
+  { key: 'endereco.numero',              label: 'Número',                          tipo: 'text',   secao: 'endereco' },
+  { key: 'endereco.complemento',         label: 'Complemento',                    tipo: 'text',   secao: 'endereco' },
+  { key: 'endereco.bairro',              label: 'Bairro',                          tipo: 'text',   secao: 'endereco' },
+  { key: 'endereco.cidade',              label: 'Cidade',                          tipo: 'text',   secao: 'endereco' },
+  { key: 'endereco.estado',              label: 'UF',                              tipo: 'select', secao: 'endereco', opcoes: UF_OPCOES },
+  { key: 'endereco.codigo_imobiliario',  label: 'Código Imobiliário (IPTU)',       tipo: 'text',   secao: 'endereco',
+    dica: 'Número de inscrição do imóvel junto à Prefeitura. Consta no carnê do IPTU ou na guia de pagamento do IPTU, geralmente identificado como "Código do Imóvel", "Inscrição Imobiliária" ou "Número do Imóvel".' },
 ]
 
 export const CAMPOS_CHAVES = CAMPOS_CONFIG.map((c) => c.key)

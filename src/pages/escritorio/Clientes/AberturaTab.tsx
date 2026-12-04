@@ -21,7 +21,7 @@ import {
 import { WhatsAppMessageDialog } from '@/components/whatsapp/WhatsAppMessageDialog'
 import type { ContatoDisponivel } from '@/components/whatsapp/WhatsAppMessageDialog'
 import {
-  Building2, CheckCircle2, Clock, Copy, ExternalLink, Loader2,
+  Building2, CheckCircle2, ClipboardCheck, Clock, Copy, ExternalLink, Loader2,
   MessageCircle, Pencil, RefreshCw, Send, Unlock,
 } from 'lucide-react'
 import type { Client, ProcessoAberturaStatus } from '@/domain/types'
@@ -50,10 +50,11 @@ const STATUS_LABEL: Record<ProcessoAberturaStatus, string> = {
 }
 
 const FORMULARIO_STATUS_CONFIG = {
-  nao_enviado: { label: 'Link não gerado',  cor: 'bg-muted text-muted-foreground' },
-  enviado:     { label: 'Link enviado',      cor: 'bg-blue-100 text-blue-800' },
-  preenchido:  { label: 'Formulário preenchido', cor: 'bg-green-100 text-green-800' },
-  expirado:    { label: 'Link expirado',     cor: 'bg-red-100 text-red-800' },
+  nao_enviado:            { label: 'Link não gerado',          cor: 'bg-muted text-muted-foreground' },
+  enviado:                { label: 'Aguardando preenchimento', cor: 'bg-blue-100 text-blue-800' },
+  enviado_preenchido:     { label: 'Aguardando confirmação',   cor: 'bg-amber-100 text-amber-800' },
+  preenchido:             { label: 'Dados confirmados',         cor: 'bg-green-100 text-green-800' },
+  expirado:               { label: 'Link expirado',            cor: 'bg-red-100 text-red-800' },
 }
 
 interface Props {
@@ -280,7 +281,25 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
 
   const responsavelNome = colaboradores.find((u) => u.id === processo.responsavel_id)?.nome
   const currentStepIdx = STATUS_STEPS.findIndex((s) => s.value === processo.status)
-  const fmtStatus = FORMULARIO_STATUS_CONFIG[processo.formulario_status ?? 'nao_enviado']
+
+  const clientePreencheu = processo.formulario_status === 'enviado' && !!processo.formulario_preenchido_em
+  const fmtStatusKey = processo.formulario_status === 'enviado' && clientePreencheu
+    ? 'enviado_preenchido'
+    : (processo.formulario_status ?? 'nao_enviado')
+  const fmtStatus = FORMULARIO_STATUS_CONFIG[fmtStatusKey as keyof typeof FORMULARIO_STATUS_CONFIG]
+    ?? FORMULARIO_STATUS_CONFIG.nao_enviado
+
+  const confirmarDados = async () => {
+    if (!processo) return
+    await updateProcesso.mutateAsync({
+      id: processo.id,
+      data: {
+        formulario_status: 'preenchido',
+        atualizado_em: new Date().toISOString(),
+      },
+    })
+    toast({ title: 'Dados confirmados — link do formulário desativado.' })
+  }
 
   return (
     <div className="space-y-4">
@@ -362,17 +381,18 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
+          {/* Estado 1: dados confirmados pelo escritório — link inativo */}
           {processo.formulario_status === 'preenchido' ? (
             <div className="rounded-md border border-green-200 bg-green-50 p-3 space-y-3">
               <div className="space-y-1">
-                <p className="text-sm font-medium text-green-800">Formulário transmitido pelo cliente</p>
+                <p className="text-sm font-medium text-green-800">Dados confirmados pelo escritório</p>
                 {processo.formulario_preenchido_em && (
                   <p className="text-xs text-green-700">
-                    Em {formatDate(processo.formulario_preenchido_em.split('T')[0])}
+                    Preenchido pelo cliente em {formatDate(processo.formulario_preenchido_em.split('T')[0])}
                   </p>
                 )}
                 <p className="text-xs text-green-700">
-                  Os dados foram importados para o cadastro do cliente automaticamente.
+                  O link do formulário está desativado. Os dados foram incorporados ao cadastro.
                 </p>
               </div>
               <div className="flex gap-2 flex-wrap pt-1 border-t border-green-200">
@@ -398,6 +418,53 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
                 </Button>
               </div>
             </div>
+
+          /* Estado 2: cliente já preencheu — aguardando confirmação do escritório */
+          ) : clientePreencheu ? (
+            <div className="space-y-3">
+              <div className="rounded-md border border-amber-200 bg-amber-50 p-3 space-y-1">
+                <p className="text-sm font-medium text-amber-800">Cliente preencheu os dados</p>
+                <p className="text-xs text-amber-700">
+                  Enviado em {formatDate(processo.formulario_preenchido_em!.split('T')[0])} · O link ainda está ativo para edições.
+                </p>
+              </div>
+              <div className="flex gap-2 flex-wrap">
+                <Button
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={confirmarDados}
+                  disabled={updateProcesso.isPending}
+                >
+                  {updateProcesso.isPending
+                    ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    : <ClipboardCheck className="h-3.5 w-3.5" />}
+                  Confirmar dados e fechar link
+                </Button>
+                {linkUrl && (
+                  <>
+                    <Button variant="ghost" size="sm" className="gap-1.5" onClick={copiarLink}>
+                      <Copy className="h-3.5 w-3.5" /> Copiar link
+                    </Button>
+                    <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={abrirLinkDialog}>
+                      <RefreshCw className="h-3.5 w-3.5" /> Reconfigurar
+                    </Button>
+                  </>
+                )}
+              </div>
+              {linkUrl && (
+                <div className="rounded-md border bg-muted/40 px-3 py-2">
+                  <p className="text-xs text-muted-foreground mb-1">Link ativo</p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono truncate flex-1 text-foreground">{linkUrl}</span>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={() => window.open(linkUrl, '_blank')} title="Abrir">
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+          /* Estado 3: link gerado, aguardando cliente preencher */
           ) : linkUrl ? (
             <div className="space-y-3">
               <div className="rounded-md border bg-muted/40 px-3 py-2">
@@ -424,6 +491,8 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
                 {processo.formulario_campos?.length ?? 0} campo(s) configurado(s) para coleta.
               </p>
             </div>
+
+          /* Estado 4: link ainda não gerado */
           ) : (
             <div className="space-y-2">
               <p className="text-sm text-muted-foreground">
