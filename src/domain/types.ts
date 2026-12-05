@@ -538,6 +538,13 @@ export type LogAtividadeAcao =
   | 'abertura_cancelada'
   | 'guia_notificada'
   | 'guia_visualizacao_confirmada'
+  | 'abertura_link_gerado'
+  | 'abertura_link_compartilhado'
+  | 'abertura_formulario_preenchido'
+  | 'abertura_dados_confirmados'
+  | 'abertura_formulario_reaberto'
+  | 'abertura_detalhes_editados'
+  | 'abertura_status_alterado'
 
 export interface LogAtividadeCliente {
   id: string
@@ -549,6 +556,25 @@ export interface LogAtividadeCliente {
   usuario_nome: string
   em: string
   referencia_id?: string   // id da entidade relacionada (guia, fatura, etc.)
+}
+
+// --- Avisos ---
+
+export type AvisoTipo = 'formulario_preenchido' | 'formulario_alterado'
+
+export type AvisoReferenciaTipo = 'processo_abertura' | 'processo_alteracao'
+
+export interface Aviso {
+  id: string
+  tenant_id: string
+  client_id: string
+  referencia_tipo: AvisoReferenciaTipo
+  referencia_id: string
+  tipo: AvisoTipo
+  titulo: string
+  descricao: string
+  criado_em: string
+  lido_em?: string
 }
 
 // --- Checklist ---
@@ -963,6 +989,7 @@ export interface ProcessoAbertura {
   formulario_campos?: string[]        // chaves dos campos a coletar, ex: 'socio.cpf'
   formulario_expira_em?: string
   formulario_preenchido_em?: string
+  formulario_revisao_nota?: string    // nota do escritório ao reabrir para correções
   observacoes?: string
   criado_por: string
   criado_em: string

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { processoAberturaRepo, processoAlteracaoRepo } from '@/data/repositories/guiasProvider'
-import { clientRepo, pessoaRepo, empresaPessoaRepo as empPessoaRepo, clienteEnderecoRepo as enderecoRepo } from '@/data/repositories/clientesProvider'
+import { processoAberturaRepo, processoAlteracaoRepo, avisoRepo } from '@/data/repositories/guiasProvider'
+import { clientRepo, pessoaRepo, empresaPessoaRepo as empPessoaRepo, clienteEnderecoRepo as enderecoRepo, logAtividadeRepo } from '@/data/repositories/clientesProvider'
 import { tenantRepo } from '@/data/repositories/coreProvider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,9 +10,9 @@ import { Badge } from '@/components/ui/badge'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import { CheckCircle2, Info, Loader2, Send } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Info, Loader2, Send } from 'lucide-react'
 import type {
-  Client, Pessoa, ClienteEndereco, Tenant,
+  Client, Pessoa, ClienteEndereco, Tenant, Aviso, LogAtividadeCliente,
 } from '@/domain/types'
 import {
   CAMPOS_CONFIG, SECAO_LABELS, camposPorSecao,
@@ -21,7 +21,7 @@ import {
 } from '@/lib/formularioAbertura'
 import { v4 as uuidv4 } from 'uuid'
 
-type Estado = 'carregando' | 'nao_encontrado' | 'ja_transmitido' | 'formulario' | 'sucesso'
+type Estado = 'carregando' | 'nao_encontrado' | 'ja_transmitido' | 'formulario' | 'sucesso' | 'erro_salvar'
 type TipoProcesso = 'abertura' | 'alteracao'
 
 export default function FormularioAbertura() {
@@ -37,6 +37,8 @@ export default function FormularioAbertura() {
   const [tenant, setTenant] = useState<Tenant | null>(null)
   const [valores, setValores] = useState<Record<string, string>>({})
   const [salvando, setSalvando] = useState(false)
+  const [revisaoNota, setRevisaoNota] = useState<string | undefined>()
+  const [erroMsg, setErroMsg] = useState<string>('')
 
   useEffect(() => {
     if (!token) { setEstado('nao_encontrado'); return }
@@ -83,6 +85,7 @@ export default function FormularioAbertura() {
       const t = await tenantRepo.findById(cl.tenant_id)
       const preenchidos = preencherFormulario(camposlista, cl, pessoaPrincipal, enderecoPrincipal)
 
+      setRevisaoNota(proc.formulario_revisao_nota)
       setTipoProcesso(tipo)
       setProcessoId(proc.id)
       setCampos(camposlista)
@@ -159,19 +162,58 @@ export default function FormularioAbertura() {
       const { novaSocio, novoEndereco } = await persistirDados()
       if (novaSocio) setSocio(novaSocio)
       if (novoEndereco) setEndereco(novoEndereco)
+
+      const agora = new Date().toISOString()
       const delta = {
         formulario_status: 'enviado' as const,
-        formulario_preenchido_em: new Date().toISOString(),
-        atualizado_em: new Date().toISOString(),
+        formulario_preenchido_em: agora,
+        atualizado_em: agora,
       }
       if (tipoProcesso === 'abertura') {
         await processoAberturaRepo.update(processoId, delta)
       } else {
         await processoAlteracaoRepo.update(processoId, delta)
       }
+
+      // Mostra sucesso antes de criar aviso/log (não bloqueia o fluxo do cliente)
       setEstado('sucesso')
+
+      // Cria aviso e log em segundo plano (erros aqui não afetam o cliente)
+      const descricaoTipo = tipoProcesso === 'abertura'
+        ? 'abertura de empresa'
+        : 'alteração cadastral'
+
+      const aviso: Aviso = {
+        id: uuidv4(),
+        tenant_id: client.tenant_id,
+        client_id: client.id,
+        referencia_tipo: tipoProcesso === 'abertura' ? 'processo_abertura' : 'processo_alteracao',
+        referencia_id: processoId,
+        tipo: 'formulario_preenchido',
+        titulo: `${client.razao_social} preencheu o formulário`,
+        descricao: `Formulário de ${descricaoTipo} preenchido pelo cliente. Revise e confirme os dados.`,
+        criado_em: agora,
+      }
+      avisoRepo.create(aviso).catch((e) => console.warn('[aviso]', e))
+
+      const logEntry: LogAtividadeCliente = {
+        id: uuidv4(),
+        tenant_id: client.tenant_id,
+        client_id: client.id,
+        acao: 'abertura_formulario_preenchido',
+        descricao: `Formulário de ${descricaoTipo} preenchido pelo cliente`,
+        usuario_id: 'cliente',
+        usuario_nome: client.razao_social,
+        em: agora,
+        referencia_id: processoId,
+      }
+      logAtividadeRepo.create(logEntry).catch((e) => console.warn('[log]', e))
+
     } catch (err) {
-      console.error(err)
+      console.error('[handleSalvar]', err)
+      const msg = err instanceof Error ? err.message : String(err)
+      setErroMsg(msg)
+      setEstado('erro_salvar')
     } finally {
       setSalvando(false)
     }
@@ -237,6 +279,28 @@ export default function FormularioAbertura() {
     )
   }
 
+  if (estado === 'erro_salvar') {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <div className="text-center space-y-4 max-w-md">
+          <AlertCircle className="h-14 w-14 text-destructive mx-auto" />
+          <h1 className="text-xl font-bold">Erro ao salvar</h1>
+          <p className="text-sm text-muted-foreground">
+            Não foi possível enviar os dados.
+          </p>
+          {erroMsg && (
+            <pre className="text-left text-xs bg-muted rounded p-3 overflow-auto max-h-40 text-destructive">
+              {erroMsg}
+            </pre>
+          )}
+          <Button variant="outline" size="sm" onClick={() => setEstado('formulario')}>
+            Tentar novamente
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
   const tituloForm = tipoProcesso === 'abertura'
     ? 'Cadastro para Abertura de Empresa'
     : 'Atualização de Cadastro'
@@ -284,6 +348,12 @@ export default function FormularioAbertura() {
 
       {/* Formulário */}
       <div className="max-w-xl mx-auto px-4 py-6 space-y-6">
+        {revisaoNota && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-1">
+            <p className="text-sm font-semibold text-amber-800">Nota do escritório</p>
+            <p className="text-sm text-amber-700">{revisaoNota}</p>
+          </div>
+        )}
         {secoes.map((secao) => (
           <div key={secao} className="bg-background rounded-xl border p-5 space-y-4">
             <h2 className="font-semibold text-base">{SECAO_LABELS[secao]}</h2>

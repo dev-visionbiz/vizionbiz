@@ -126,11 +126,18 @@ const logAcaoConfig: Record<LogAtividadeAcao, { icon: React.ElementType; cor: st
   demanda_criada:          { icon: FileText,     cor: 'text-violet-500', label: 'Demanda criada' },
   demanda_concluida:       { icon: CheckCircle2, cor: 'text-green-500',  label: 'Demanda concluída' },
   etapa_demanda_atualizada: { icon: Activity,    cor: 'text-orange-500', label: 'Etapa de demanda' },
-  abertura_iniciada:            { icon: FileText,     cor: 'text-amber-500',  label: 'Abertura iniciada' },
-  abertura_concluida:           { icon: CheckCircle2, cor: 'text-green-500',  label: 'Abertura concluída' },
-  abertura_cancelada:           { icon: XCircle,      cor: 'text-red-500',    label: 'Abertura cancelada' },
-  guia_notificada:              { icon: Activity,     cor: 'text-emerald-500', label: 'Guia notificada' },
-  guia_visualizacao_confirmada: { icon: CheckCircle2, cor: 'text-blue-500',   label: 'Visualização confirmada' },
+  abertura_iniciada:              { icon: FileText,     cor: 'text-amber-500',   label: 'Abertura iniciada' },
+  abertura_concluida:             { icon: CheckCircle2, cor: 'text-green-500',   label: 'Abertura concluída' },
+  abertura_cancelada:             { icon: XCircle,      cor: 'text-red-500',     label: 'Abertura cancelada' },
+  abertura_link_gerado:           { icon: Activity,     cor: 'text-sky-500',     label: 'Link gerado' },
+  abertura_link_compartilhado:    { icon: Activity,     cor: 'text-teal-500',    label: 'Link compartilhado' },
+  abertura_formulario_preenchido: { icon: CheckCircle2, cor: 'text-amber-500',   label: 'Formulário preenchido' },
+  abertura_dados_confirmados:     { icon: CheckCircle2, cor: 'text-green-500',   label: 'Dados confirmados' },
+  abertura_formulario_reaberto:   { icon: Activity,     cor: 'text-orange-500',  label: 'Formulário reaberto' },
+  abertura_detalhes_editados:     { icon: Pencil,       cor: 'text-cyan-500',    label: 'Detalhes editados' },
+  abertura_status_alterado:       { icon: Activity,     cor: 'text-purple-500',  label: 'Status alterado' },
+  guia_notificada:                { icon: Activity,     cor: 'text-emerald-500', label: 'Guia notificada' },
+  guia_visualizacao_confirmada:   { icon: CheckCircle2, cor: 'text-blue-500',    label: 'Visualização confirmada' },
 }
 
 function LogEntrada({ entrada }: { entrada: LogAtividadeCliente }) {

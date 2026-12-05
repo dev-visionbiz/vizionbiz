@@ -17,6 +17,7 @@ import { processoAberturaRepo as localProcessoAberturaRepo } from './localStorag
 import { processoAlteracaoRepo as localProcessoAlteracaoRepo } from './localStorage/ProcessoAlteracaoRepository'
 import { formularioTemplateRepo as localFormularioTemplateRepo, formularioRespostaRepo as localFormularioRespostaRepo } from './localStorage/FormularioTemplateRepository'
 import { certificadoRepo as localCertificadoRepo } from './localStorage/CertificadoRepository'
+import { avisoRepo as localAvisoRepo } from './localStorage/AvisoRepository'
 
 // --- Supabase ---
 import { SupabaseGuiaRecolhimentoRepository } from './supabase/GuiaRecolhimentoRepository'
@@ -26,6 +27,7 @@ import { SupabaseProcessoAlteracaoRepository } from './supabase/ProcessoAlteraca
 import { SupabaseFormularioTemplateRepository } from './supabase/FormularioTemplateRepository'
 import { SupabaseFormularioRespostaRepository } from './supabase/FormularioRespostaRepository'
 import { SupabaseCertificadoRepository } from './supabase/CertificadoRepository'
+import { SupabaseAvisoRepository } from './supabase/AvisoRepository'
 
 export const guiaRepo = isSupabaseEnabled
   ? new SupabaseGuiaRecolhimentoRepository()
@@ -54,3 +56,7 @@ export const formularioRespostaRepo = isSupabaseEnabled
 export const certificadoRepo = isSupabaseEnabled
   ? new SupabaseCertificadoRepository()
   : localCertificadoRepo
+
+export const avisoRepo = isSupabaseEnabled
+  ? new SupabaseAvisoRepository()
+  : localAvisoRepo

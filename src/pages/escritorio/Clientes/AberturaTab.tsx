@@ -3,7 +3,8 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useUsers } from '@/data/hooks/useUsers'
 import { useUpdateClient } from '@/data/hooks/useClients'
 import { useProcessoAbertura, useCreateProcessoAbertura, useUpdateProcessoAbertura } from '@/data/hooks/useProcessoAbertura'
-import { useRegistrarLogAtividade } from '@/data/hooks/useLogAtividadeCliente'
+import { useRegistrarLogAtividade, useLogAtividadeByReferencia } from '@/data/hooks/useLogAtividadeCliente'
+import { useAvisosNaoLidosPorReferencia, useMarcarAvisosLidosPorReferencia } from '@/data/hooks/useAvisos'
 import { useClienteContatos } from '@/data/hooks/useClienteContatos'
 import { useToast } from '@/components/ui/use-toast'
 import { Button } from '@/components/ui/button'
@@ -21,10 +22,10 @@ import {
 import { WhatsAppMessageDialog } from '@/components/whatsapp/WhatsAppMessageDialog'
 import type { ContatoDisponivel } from '@/components/whatsapp/WhatsAppMessageDialog'
 import {
-  Building2, CheckCircle2, ClipboardCheck, Clock, Copy, ExternalLink, Loader2,
-  MessageCircle, Pencil, RefreshCw, Send, Unlock,
+  Bell, Building2, CheckCircle2, ClipboardCheck, Clock, Copy, ExternalLink,
+  History, Loader2, MessageCircle, Pencil, RefreshCw, Send, Unlock,
 } from 'lucide-react'
-import type { Client, ProcessoAberturaStatus } from '@/domain/types'
+import type { Client, LogAtividadeAcao, ProcessoAberturaStatus } from '@/domain/types'
 import { formatDate } from '@/lib/utils'
 import { templateFormularioColeta } from '@/lib/whatsapp/templates'
 import { v4 as uuidv4 } from 'uuid'
@@ -50,11 +51,24 @@ const STATUS_LABEL: Record<ProcessoAberturaStatus, string> = {
 }
 
 const FORMULARIO_STATUS_CONFIG = {
-  nao_enviado:            { label: 'Link não gerado',          cor: 'bg-muted text-muted-foreground' },
-  enviado:                { label: 'Aguardando preenchimento', cor: 'bg-blue-100 text-blue-800' },
-  enviado_preenchido:     { label: 'Aguardando confirmação',   cor: 'bg-amber-100 text-amber-800' },
-  preenchido:             { label: 'Dados confirmados',         cor: 'bg-green-100 text-green-800' },
-  expirado:               { label: 'Link expirado',            cor: 'bg-red-100 text-red-800' },
+  nao_enviado:        { label: 'Link não gerado',          cor: 'bg-muted text-muted-foreground' },
+  enviado:            { label: 'Aguardando preenchimento', cor: 'bg-blue-100 text-blue-800' },
+  enviado_preenchido: { label: 'Aguardando confirmação',   cor: 'bg-amber-100 text-amber-800' },
+  preenchido:         { label: 'Dados confirmados',        cor: 'bg-green-100 text-green-800' },
+  expirado:           { label: 'Link expirado',            cor: 'bg-red-100 text-red-800' },
+}
+
+const LOG_ACAO_LABEL: Partial<Record<LogAtividadeAcao, string>> = {
+  abertura_iniciada:              'Processo iniciado',
+  abertura_link_gerado:           'Link gerado',
+  abertura_link_compartilhado:    'Link enviado via WhatsApp',
+  abertura_formulario_preenchido: 'Cliente preencheu o formulário',
+  abertura_dados_confirmados:     'Dados confirmados pelo escritório',
+  abertura_formulario_reaberto:   'Formulário reaberto para edição',
+  abertura_detalhes_editados:     'Detalhes do processo editados',
+  abertura_status_alterado:       'Status do processo alterado',
+  abertura_concluida:             'Abertura concluída',
+  abertura_cancelada:             'Processo cancelado',
 }
 
 interface Props {
@@ -76,11 +90,19 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
   const registrarLog = useRegistrarLogAtividade()
   const { toast } = useToast()
 
-  const log = (acao: 'abertura_iniciada' | 'abertura_concluida' | 'abertura_cancelada', descricao: string) => {
+  const { data: logs = [] } = useLogAtividadeByReferencia(tenantId, processo?.id ?? '')
+  const { data: avisosNaoLidos = [] } = useAvisosNaoLidosPorReferencia(tenantId, processo?.id ?? '')
+  const marcarAvisosLidos = useMarcarAvisosLidosPorReferencia()
+
+  const temAvisoPendente = avisosNaoLidos.length > 0
+
+  const log = (acao: LogAtividadeAcao, descricao: string) => {
+    if (!processo) return
     registrarLog.mutate({
       tenantId, clientId, acao, descricao,
       usuarioId: currentUser?.id ?? 'desconhecido',
       usuarioNome: currentUser?.nome ?? 'Sistema',
+      referenciaId: processo.id,
     })
   }
 
@@ -116,6 +138,7 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
         atualizado_em: new Date().toISOString(),
       },
     })
+    log('abertura_detalhes_editados', 'Detalhes do processo de abertura atualizados')
     setEditing(false)
     toast({ title: 'Dados do processo atualizados' })
   }
@@ -127,6 +150,7 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
       id: processo.id,
       data: { status: novoStatus, atualizado_em: new Date().toISOString() },
     })
+    log('abertura_status_alterado', `Status alterado para: ${STATUS_LABEL[novoStatus]}`)
     toast({ title: `Status: ${STATUS_LABEL[novoStatus]}` })
   }
 
@@ -167,6 +191,11 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
   // ── WhatsApp ───────────────────────────────────────────────────────────────
   const [whatsappOpen, setWhatsappOpen] = useState(false)
 
+  const abrirWhatsApp = () => {
+    setWhatsappOpen(true)
+    log('abertura_link_compartilhado', 'Link do formulário enviado via WhatsApp')
+  }
+
   // ── Formulário de coleta ───────────────────────────────────────────────────
   const [linkDialog, setLinkDialog] = useState(false)
   const [camposSelecionados, setCamposSelecionados] = useState<string[]>(CAMPOS_DEFAULT)
@@ -200,23 +229,57 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
         formulario_token: token,
         formulario_campos: camposSelecionados,
         formulario_status: 'enviado',
+        formulario_revisao_nota: '',
         atualizado_em: new Date().toISOString(),
       },
     })
+    log(
+      'abertura_link_gerado',
+      `Link de formulário gerado com ${camposSelecionados.length} campo(s) selecionado(s)`
+    )
     setLinkDialog(false)
     toast({ title: 'Link gerado com sucesso' })
   }
 
-  const reabrirFormulario = async () => {
+  // ── Confirmar dados ────────────────────────────────────────────────────────
+  const confirmarDados = async () => {
+    if (!processo) return
+    await updateProcesso.mutateAsync({
+      id: processo.id,
+      data: {
+        formulario_status: 'preenchido',
+        atualizado_em: new Date().toISOString(),
+      },
+    })
+    marcarAvisosLidos.mutate({ tenantId, referenciaId: processo.id })
+    log('abertura_dados_confirmados', 'Dados do formulário confirmados pelo escritório — link desativado')
+    toast({ title: 'Dados confirmados — link do formulário desativado.' })
+  }
+
+  // ── Reabrir com nota de correção ───────────────────────────────────────────
+  const [reabrirDialog, setReabrirDialog] = useState(false)
+  const [reabrirNota, setReabrirNota] = useState('')
+
+  const handleReabrirFormulario = async () => {
     if (!processo) return
     await updateProcesso.mutateAsync({
       id: processo.id,
       data: {
         formulario_status: 'enviado',
         formulario_preenchido_em: undefined,
+        formulario_revisao_nota: reabrirNota.trim(),
         atualizado_em: new Date().toISOString(),
       },
     })
+    marcarAvisosLidos.mutate({ tenantId, referenciaId: processo.id })
+    log(
+      'abertura_formulario_reaberto',
+      reabrirNota.trim()
+        ? `Formulário reaberto para correções: "${reabrirNota.trim()}"`
+        : 'Formulário reaberto para edição do cliente'
+    )
+    setReabrirDialog(false)
+    setReabrirNota('')
     toast({ title: 'Formulário reaberto — o cliente pode editar novamente.' })
   }
 
@@ -258,7 +321,14 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
       criado_em: new Date().toISOString(),
     }
     await createProcesso.mutateAsync(novo)
-    log('abertura_iniciada', 'Processo de abertura iniciado')
+    registrarLog.mutate({
+      tenantId, clientId,
+      acao: 'abertura_iniciada',
+      descricao: 'Processo de abertura iniciado',
+      usuarioId: currentUser?.id ?? 'desconhecido',
+      usuarioNome: currentUser?.nome ?? 'Sistema',
+      referenciaId: novo.id,
+    })
     toast({ title: 'Processo de abertura criado' })
   }
 
@@ -288,18 +358,6 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
     : (processo.formulario_status ?? 'nao_enviado')
   const fmtStatus = FORMULARIO_STATUS_CONFIG[fmtStatusKey as keyof typeof FORMULARIO_STATUS_CONFIG]
     ?? FORMULARIO_STATUS_CONFIG.nao_enviado
-
-  const confirmarDados = async () => {
-    if (!processo) return
-    await updateProcesso.mutateAsync({
-      id: processo.id,
-      data: {
-        formulario_status: 'preenchido',
-        atualizado_em: new Date().toISOString(),
-      },
-    })
-    toast({ title: 'Dados confirmados — link do formulário desativado.' })
-  }
 
   return (
     <div className="space-y-4">
@@ -374,6 +432,11 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
             <CardTitle className="text-base flex items-center gap-2">
               <Send className="h-4 w-4 text-muted-foreground" />
               Formulário de Coleta de Dados
+              {temAvisoPendente && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-700 text-xs px-2 py-0.5 font-medium">
+                  <Bell className="h-3 w-3" /> Novo preenchimento
+                </span>
+              )}
             </CardTitle>
             <Badge className={`text-xs ${fmtStatus.cor} border-transparent`}>
               {fmtStatus.label}
@@ -400,13 +463,11 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
                   size="sm"
                   variant="outline"
                   className="gap-1.5 bg-white"
-                  onClick={reabrirFormulario}
+                  onClick={() => setReabrirDialog(true)}
                   disabled={updateProcesso.isPending}
                 >
-                  {updateProcesso.isPending
-                    ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    : <Unlock className="h-3.5 w-3.5" />}
-                  Reabrir para edição
+                  <Unlock className="h-3.5 w-3.5" />
+                  Reabrir para correções
                 </Button>
                 <Button
                   size="sm"
@@ -439,6 +500,15 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
                     ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     : <ClipboardCheck className="h-3.5 w-3.5" />}
                   Confirmar dados e fechar link
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5"
+                  onClick={() => setReabrirDialog(true)}
+                  disabled={updateProcesso.isPending}
+                >
+                  <Unlock className="h-3.5 w-3.5" /> Solicitar correções
                 </Button>
                 {linkUrl && (
                   <>
@@ -480,7 +550,7 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
                 </div>
               </div>
               <div className="flex gap-2 flex-wrap">
-                <Button size="sm" variant="outline" className="gap-1.5 text-green-700 border-green-300 hover:bg-green-50" onClick={() => setWhatsappOpen(true)}>
+                <Button size="sm" variant="outline" className="gap-1.5 text-green-700 border-green-300 hover:bg-green-50" onClick={abrirWhatsApp}>
                   <MessageCircle className="h-3.5 w-3.5" /> Enviar pelo WhatsApp
                 </Button>
                 <Button size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" onClick={abrirLinkDialog}>
@@ -604,6 +674,48 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
         </CardContent>
       </Card>
 
+      {/* Histórico */}
+      {logs.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <History className="h-4 w-4 text-muted-foreground" />
+              Histórico
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {logs.map((entry) => {
+                const label = LOG_ACAO_LABEL[entry.acao] ?? entry.acao
+                const isCliente = entry.usuario_id === 'cliente'
+                return (
+                  <div key={entry.id} className="flex gap-3 text-sm">
+                    <div className="flex flex-col items-center gap-1 pt-0.5">
+                      <div className={`h-2 w-2 rounded-full shrink-0 ${isCliente ? 'bg-amber-500' : 'bg-primary/60'}`} />
+                      <div className="w-px flex-1 bg-border" />
+                    </div>
+                    <div className="pb-3 flex-1 min-w-0">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-medium truncate">
+                          {isCliente ? 'Cliente' : entry.usuario_nome}
+                        </span>
+                        <span className="text-xs text-muted-foreground whitespace-nowrap">
+                          {formatDate(entry.em.split('T')[0])}{entry.em.includes('T') ? ` ${entry.em.split('T')[1].slice(0, 5)}` : ''}
+                        </span>
+                      </div>
+                      <p className="text-muted-foreground text-xs mt-0.5">{label}</p>
+                      {entry.descricao !== label && (
+                        <p className="text-xs mt-0.5 text-foreground/80">{entry.descricao}</p>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Dialog: Concluir Abertura */}
       <Dialog open={concluirDialog} onOpenChange={setConcluirDialog}>
         <DialogContent className="sm:max-w-sm">
@@ -622,6 +734,38 @@ export function AberturaTab({ client, clientId, tenantId }: Props) {
               disabled={concluindo || cnpjNovo.replace(/\D/g, '').length !== 14}>
               {concluindo && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Concluir Abertura
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Reabrir para correções */}
+      <Dialog open={reabrirDialog} onOpenChange={(open) => { setReabrirDialog(open); if (!open) setReabrirNota('') }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Reabrir Formulário para Correções</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              O cliente poderá editar o formulário novamente. Adicione uma nota opcional explicando o que precisa ser corrigido.
+            </p>
+            <div className="space-y-1">
+              <Label>Nota para o cliente (opcional)</Label>
+              <Textarea
+                rows={3}
+                value={reabrirNota}
+                onChange={(e) => setReabrirNota(e.target.value)}
+                placeholder="Ex: Por favor revise o CPF do sócio e o endereço completo..."
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setReabrirDialog(false); setReabrirNota('') }}>
+              Cancelar
+            </Button>
+            <Button onClick={handleReabrirFormulario} disabled={updateProcesso.isPending}>
+              {updateProcesso.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Reabrir
             </Button>
           </DialogFooter>
         </DialogContent>

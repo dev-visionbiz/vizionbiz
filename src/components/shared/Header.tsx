@@ -2,6 +2,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useClient, useClients } from '@/data/hooks/useClients'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Moon, Sun, ChevronDown, User, Menu, LogOut, Building2, ArrowLeftRight } from 'lucide-react'
+import { AvisosBell } from './AvisosBell'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -87,6 +88,8 @@ export function Header({ onMenuToggle, pageTitle }: HeaderProps) {
         )}
         {!isCliente && <GlobalSearch />}
       </div>
+
+      <AvisosBell />
 
       <Button variant="ghost" size="icon" onClick={toggleDarkMode}>
         {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
